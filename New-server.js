@@ -4,7 +4,7 @@ import express from 'express';
 import { Telegraf } from 'telegraf';
 import cors from 'cors';
 
-import { groq_Analyze_Meal_Img } from './lib/groq.js';
+import { gemini_Analyze_Meal_Img } from './lib/gemini.js';
 import { init_Db, add_Element, get_All_Data, clear_Buffer } from './lib/TursoDB.js';
 
 const app = express();
@@ -55,7 +55,7 @@ bot.on('photo', async (ctx) => {
 
         const img = await get_Telegram_Img(fileId);
 
-        const nutrition = await groq_Analyze_Meal_Img(img);
+        const nutrition = await gemini_Analyze_Meal_Img(img);
 
         const new_data = {
             type: "meal",
