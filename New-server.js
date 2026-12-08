@@ -5,6 +5,7 @@ import { Telegraf } from 'telegraf';
 import cors from 'cors';
 
 import { gemini_Analyze_Meal_Img } from './lib/gemini.js';
+import { groq_Analyze_Meal_Img } from './lib/groq.js';
 import { init_Db, add_Element, get_All_Data, clear_Buffer } from './lib/TursoDB.js';
 
 const app = express();
@@ -21,7 +22,7 @@ const bot = new Telegraf(BOT_TOKEN);
 
 app.use('/telegram-webhook', (req, res, next) => {
     next();
-})
+});
 
 app.use(bot.webhookCallback('/telegram-webhook'));
 
@@ -47,32 +48,49 @@ async function get_Telegram_Img(fileId) {
     return `https://api.telegram.org/file/bot${BOT_TOKEN}/${filePath}`;
 }
 
+async function analyzeMealWithFallback(imgUrl) {
+    try {
+        const nutrition = await gemini_Analyze_Meal_Img(imgUrl, { maxAttempts: 3 });
+        return { nutrition, provider: "gemini" };
+    } catch (geminiError) {
+        console.warn(`⚠️ Gemini fallito dopo max 3 tentativi, passo a Groq: ${geminiError.message}`);
+        const nutrition = await groq_Analyze_Meal_Img(imgUrl);
+        return { nutrition, provider: "groq" };
+    }
+}
+
 bot.on('photo', async (ctx) => {
+    const sentAt = ctx.message.date
+        ? new Date(ctx.message.date * 1000).toISOString()
+        : new Date().toISOString();
+
     try {
         const photos = ctx.message.photo;
         const bestPhoto = photos[photos.length - 1];
         const fileId = bestPhoto.file_id;
 
         const img = await get_Telegram_Img(fileId);
-
-        const nutrition = await gemini_Analyze_Meal_Img(img);
+        const { nutrition, provider } = await analyzeMealWithFallback(img);
 
         const new_data = {
             type: "meal",
-            timestamp: new Date(),
+            timestamp: sentAt,
             telegram_file_id: fileId,
             status: "analyzed",
+            provider,
             nutrition
-        }
+        };
 
         await add_Element(new_data);
 
-        await ctx.reply(`✅ Foto analizzata e salvata nel database!\n${JSON.stringify(nutrition, null, 2)}`);
+        await ctx.reply(
+            `✅ Foto analizzata con ${provider.toUpperCase()} e salvata nel database!\n${JSON.stringify(nutrition, null, 2)}`
+        );
     } catch (error) {
         console.error('Errore gestione foto:', error);
-        await ctx.reply(`❌ Errore (${error})`);
+        await ctx.reply(`❌ Errore (${error.message})`);
     }
-})
+});
 
 app.get('/api/sync/pull', async (req, res) => {
     console.log("✅ Server pullato correttamente (lettura da DB)");
