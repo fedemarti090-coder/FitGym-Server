@@ -50,7 +50,7 @@ async function get_Telegram_Img(fileId) {
 
 async function analyzeMealWithFallback(imgUrl) {
     try {
-        const nutrition = await gemini_Analyze_Meal_Img(imgUrl, { maxAttempts: 3 });
+        const nutrition = await gemini_Analyze_Meal_Img(imgUrl, { maxAttempts: 5 });
         return { nutrition, provider: "gemini" };
     } catch (geminiError) {
         console.warn(`⚠️ Gemini fallito dopo max 3 tentativi, passo a Groq: ${geminiError.message}`);
